@@ -1848,7 +1848,7 @@ body.sin-tabs{padding-bottom:0}
 
       const maxSes = bloques.reduce(function (m, b) { return Math.max(m, b.sesiones.length); }, 0);
       const ws = wb.addSheet(col.nombre);
-      ws.widths([30].concat(new Array(maxSes).fill(7.5)).concat([10.5, 9.5, 8.5, 8, 44]));
+      ws.widths([30].concat(new Array(maxSes).fill(9)).concat([10.5, 9.5, 8.5, 8, 44]));
 
       ws.merge(0, 0, 0, 1 + maxSes + 3);
       ws.set(0, 0, col.nombre, 'title');
@@ -1870,13 +1870,19 @@ body.sin-tabs{padding-bottom:0}
         row++;
 
         ws.set(row, 0, 'Estudiante', 'h1');
-        b.sesiones.forEach(function (s, i) { ws.set(row, 1 + i, L.fmtCorta(s.fecha) + (s.taller ? ' ' + s.taller : ''), 'h1'); });
+        b.sesiones.forEach(function (s, i) { ws.set(row, 1 + i, L.fmtCorta(s.fecha), 'h1'); });
         ws.set(row, base, '% Asist.', 'h1');
         ws.set(row, base + 1, 'Prom. 1-3', 'h1');
         ws.set(row, base + 2, 'Sin nota', 'h1');
         ws.set(row, base + 3, 'N obs.', 'h1');
         ws.set(row, base + 4, 'Última observación', 'h1');
-        ws.rowHeight(row, 28);
+        ws.rowHeight(row, 26);
+        row++;
+
+        // segunda línea del encabezado: el taller de cada clase
+        ws.set(row, 0, 'Taller', 'h1');
+        b.sesiones.forEach(function (s, i) { ws.set(row, 1 + i, s.taller || '—', 'h1'); });
+        ws.rowHeight(row, 18);
         row++;
 
         const primeraFila = row;

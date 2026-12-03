@@ -388,3 +388,19 @@ body.sin-tabs{padding-bottom:0}
 .bit-meta{padding:7px 9px 3px}
 .bit-name{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bit-acc{display:flex;gap:4px;padding:6px 9px 9px;margin-top:auto}
+
+/* ---------------------- galería de bitácoras ---------------------- */
+.galeria{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}
+.gal-item{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;
+  display:flex;flex-direction:column;box-shadow:var(--shadow)}
+.gal-thumb{height:130px;background:#EEF2F6 center/cover no-repeat;display:flex;align-items:center;
+  justify-content:center;font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--muted)}
+.gal-thumb.con-imagen{font-size:0}
+.gal-meta{padding:9px 11px 4px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.gal-meta strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gal-meta .small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gal-acc{display:flex;gap:6px;padding:6px 11px 11px;margin-top:auto}
+@media (max-width:720px){
+  .galeria{grid-template-columns:1fr 1fr;gap:10px}
+  .gal-thumb{height:110px}
+}

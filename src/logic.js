@@ -201,6 +201,44 @@
       });
   }
 
+  /** Indicadores por colegio y taller (la clase se identifica por esos dos datos). */
+  function porTaller(db, opts) {
+    const f = filtrar(db, opts);
+    const mapa = {};
+    f.sesiones.forEach(function (s) {
+      const clave = s.colegioId + '|' + (s.taller || '');
+      if (!mapa[clave]) mapa[clave] = { colegioId: s.colegioId, taller: s.taller || '', sesiones: 0, regs: [] };
+      mapa[clave].sesiones++;
+    });
+    f.registros.forEach(function (r) {
+      const s = f.sesiones.find(function (x) { return x.id === r.sesionId; });
+      if (!s) return;
+      const clave = s.colegioId + '|' + (s.taller || '');
+      if (mapa[clave]) mapa[clave].regs.push(r);
+    });
+    return Object.keys(mapa).map(function (clave) {
+      const g = mapa[clave];
+      const pres = g.regs.filter(function (r) { return r.asistencia === 'P'; }).length;
+      const conNota = g.regs.filter(function (r) { return typeof r.evaluacion === 'number' && r.evaluacion >= 1; });
+      const alumnos = {};
+      g.regs.forEach(function (r) { alumnos[r.estudianteId] = 1; });
+      return {
+        colegio: colegio(db, g.colegioId), taller: g.taller,
+        sesiones: g.sesiones, registros: g.regs.length,
+        estudiantes: Object.keys(alumnos).length,
+        asistencia: g.regs.length ? pres / g.regs.length : null,
+        promedio: conNota.length ? conNota.reduce(function (a, r) { return a + r.evaluacion; }, 0) / conNota.length : null,
+        sinNota: g.regs.filter(function (r) { return r.evaluacion === 0; }).length,
+        observaciones: g.regs.filter(function (r) { return r.observacion && r.observacion.trim(); }).length,
+      };
+    }).sort(function (a, b) {
+      const ca = a.colegio ? a.colegio.nombre : '';
+      const cb = b.colegio ? b.colegio.nombre : '';
+      if (ca !== cb) return COLLATOR.compare(ca, cb);
+      return COLLATOR.compare(a.taller || '', b.taller || '');
+    });
+  }
+
   function porProfesor(db, opts) {
     return (db.profesores || []).map(function (p) {
       const k = indicadores(db, Object.assign({}, opts, { profesorId: p.id }));
@@ -290,6 +328,11 @@
           motivos: motivos, peso: peso,
           nivel: peso > 45 ? 'alto' : peso > 22 ? 'medio' : 'bajo',
           ultimaFecha: regs[regs.length - 1].s.fecha,
+          talleres: (function () {
+            const t = [];
+            regs.forEach(function (x) { if (x.s.taller && t.indexOf(x.s.taller) < 0) t.push(x.s.taller); });
+            return t;
+          })(),
           ultimaObs: (function () {
             for (let i = regs.length - 1; i >= 0; i--) {
               if (regs[i].r.observacion && regs[i].r.observacion.trim()) return regs[i].r.observacion;
@@ -425,7 +468,7 @@
   function borradorInforme(db, opts) {
     const k = indicadores(db, opts);
     const cols = porColegio(db, opts);
-    const curs = porCurso(db, opts);
+    const talls = porTaller(db, opts);
     const profs = porProfesor(db, opts);
     const obs = observaciones(db, opts);
     const als = alertas(db, opts);
@@ -437,14 +480,14 @@
     L.push('');
     L.push('1. Cobertura');
     L.push('Durante el periodo se realizaron ' + k.sesiones + ' sesiones de reforzamiento en ' +
-      cols.length + ' establecimiento(s) y ' + curs.length + ' curso(s), con ' + k.estudiantes +
+      cols.length + ' establecimiento(s) y ' + talls.length + ' taller(es), con ' + k.estudiantes +
       ' estudiantes participantes y ' + k.registros + ' registros de asistencia.');
     L.push('');
     L.push('2. Asistencia');
     L.push('La asistencia global fue de ' + pct(k.asistencia) + ' (' + k.presentes + ' presencias de ' +
       k.registros + ' registros).');
-    L.push(curs.map(function (c) {
-      return '· ' + c.colegio.nombre + ' — ' + c.curso.nombre + ': ' + pct(c.asistencia) +
+    L.push(talls.map(function (c) {
+      return '· ' + (c.colegio ? c.colegio.nombre : '') + ' — Taller ' + (c.taller || '(sin taller)') + ': ' + pct(c.asistencia) +
         ' (' + c.estudiantes + ' estudiantes, ' + c.sesiones + ' sesiones)';
     }).join('\n'));
     L.push('');
@@ -514,7 +557,7 @@
     estudiantesDeCurso: estudiantesDeCurso, estudiantesDeColegio: estudiantesDeColegio,
     sesionDe: sesionDe, registrosDeSesion: registrosDeSesion, registroDe: registroDe,
     filtrar: filtrar, indicadores: indicadores, porColegio: porColegio, porCurso: porCurso,
-    porProfesor: porProfesor, serieSemanal: serieSemanal,
+    porProfesor: porProfesor, porTaller: porTaller, serieSemanal: serieSemanal,
     alertas: alertas, observaciones: observaciones,
     validarRegistro: validarRegistro, guardarSesion: guardarSesion,
     borradorInforme: borradorInforme, pct: pct, num: num,

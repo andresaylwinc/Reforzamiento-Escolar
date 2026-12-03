@@ -120,6 +120,15 @@ await sleep(700);
 check('la bitácora muestra el archivo adjunto', await ev('document.querySelectorAll("#bitacora .bit-item").length') === 1,
   await ev('document.querySelectorAll("#bitacora .bit-item").length'));
 
+console.log('== Galería de bitácoras ==');
+await ev('(document.querySelector("[data-view=bitacoras]").click(), true)');
+await sleep(800);
+check('la galería lista el archivo subido', await ev('document.querySelectorAll("#view-bitacoras .gal-item").length') === 1,
+  await ev('document.querySelectorAll("#view-bitacoras .gal-item").length'));
+check('la galería tiene filtros', await ev('!!document.querySelector("#b-col") && !!document.querySelector("#b-taller")'));
+check('la tarjeta indica colegio y taller', (await txt('#view-bitacoras .gal-item')).indexOf('Taller 9.1') >= 0,
+  await txt('#view-bitacoras .gal-item'));
+
 console.log('== Estudiantes ==');
 await ev('(document.querySelector("[data-view=estudiantes]").click(), true)');
 await sleep(600);

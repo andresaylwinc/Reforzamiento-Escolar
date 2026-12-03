@@ -57,6 +57,15 @@ await sleep(1800);
 await ev(`(function(){ const s = document.querySelector('#f-col'); s.value = 'c2'; s.dispatchEvent(new Event('change',{bubbles:true})); return true; })()`);
 await sleep(500);
 
+// Fecha de mañana: no hay clases registradas, así la planilla parte vacía
+await ev(`(function(){
+  const d = new Date(); d.setDate(d.getDate() + 1);
+  const s = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+  const i = document.querySelector('#f-fecha'); i.value = s; i.dispatchEvent(new Event('change', {bubbles:true}));
+  return true;
+})()`);
+await sleep(600);
+
 // Estado realista: una ausencia, notas variadas, una observación con etiqueta
 await ev(`(document.querySelectorAll('#rows .row')[0].querySelector('[data-k="A"]').click(), true)`);
 const notas = [2, 3, 1, 2, 3, 3, 2];

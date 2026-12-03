@@ -397,6 +397,22 @@ body.sin-tabs{padding-bottom:0}
 .bit-name{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bit-acc{display:flex;gap:4px;padding:6px 9px 9px;margin-top:auto}
 
+/* ---------------------- galería de bitácoras ---------------------- */
+.galeria{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}
+.gal-item{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;
+  display:flex;flex-direction:column;box-shadow:var(--shadow)}
+.gal-thumb{height:130px;background:#EEF2F6 center/cover no-repeat;display:flex;align-items:center;
+  justify-content:center;font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--muted)}
+.gal-thumb.con-imagen{font-size:0}
+.gal-meta{padding:9px 11px 4px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.gal-meta strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gal-meta .small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gal-acc{display:flex;gap:6px;padding:6px 11px 11px;margin-top:auto}
+@media (max-width:720px){
+  .galeria{grid-template-columns:1fr 1fr;gap:10px}
+  .gal-thumb{height:110px}
+}
+
 </style>
 </head>
 <body>
@@ -409,6 +425,7 @@ body.sin-tabs{padding-bottom:0}
     <nav class="tabs" role="tablist" aria-label="Secciones">
       <button class="tab" role="tab" data-view="registrar" aria-selected="true"><span class="ic" aria-hidden="true">✎</span>Registrar</button>
       <button class="tab" role="tab" data-view="panel"><span class="ic" aria-hidden="true">▤</span>Panel</button>
+      <button class="tab" role="tab" data-view="bitacoras"><span class="ic" aria-hidden="true">▦</span>Bitácoras</button>
       <button class="tab" role="tab" data-view="estudiantes"><span class="ic" aria-hidden="true">☺</span>Estudiantes</button>
       <button class="tab" role="tab" data-view="informes"><span class="ic" aria-hidden="true">⇩</span>Informes</button>
       <button class="tab" role="tab" data-view="ajustes"><span class="ic" aria-hidden="true">⚙</span>Ajustes</button>
@@ -420,6 +437,7 @@ body.sin-tabs{padding-bottom:0}
   <section class="view" id="view-login" aria-label="Entrar al sistema"></section>
   <section class="view on" id="view-registrar" role="tabpanel" aria-label="Registrar clase"></section>
   <section class="view" id="view-panel" role="tabpanel" aria-label="Panel de la líder"></section>
+  <section class="view" id="view-bitacoras" role="tabpanel" aria-label="Bitácoras"></section>
   <section class="view" id="view-estudiantes" role="tabpanel" aria-label="Estudiantes"></section>
   <section class="view" id="view-informes" role="tabpanel" aria-label="Informes"></section>
   <section class="view" id="view-ajustes" role="tabpanel" aria-label="Ajustes"></section>
@@ -1287,6 +1305,44 @@ body.sin-tabs{padding-bottom:0}
       });
   }
 
+  /** Indicadores por colegio y taller (la clase se identifica por esos dos datos). */
+  function porTaller(db, opts) {
+    const f = filtrar(db, opts);
+    const mapa = {};
+    f.sesiones.forEach(function (s) {
+      const clave = s.colegioId + '|' + (s.taller || '');
+      if (!mapa[clave]) mapa[clave] = { colegioId: s.colegioId, taller: s.taller || '', sesiones: 0, regs: [] };
+      mapa[clave].sesiones++;
+    });
+    f.registros.forEach(function (r) {
+      const s = f.sesiones.find(function (x) { return x.id === r.sesionId; });
+      if (!s) return;
+      const clave = s.colegioId + '|' + (s.taller || '');
+      if (mapa[clave]) mapa[clave].regs.push(r);
+    });
+    return Object.keys(mapa).map(function (clave) {
+      const g = mapa[clave];
+      const pres = g.regs.filter(function (r) { return r.asistencia === 'P'; }).length;
+      const conNota = g.regs.filter(function (r) { return typeof r.evaluacion === 'number' && r.evaluacion >= 1; });
+      const alumnos = {};
+      g.regs.forEach(function (r) { alumnos[r.estudianteId] = 1; });
+      return {
+        colegio: colegio(db, g.colegioId), taller: g.taller,
+        sesiones: g.sesiones, registros: g.regs.length,
+        estudiantes: Object.keys(alumnos).length,
+        asistencia: g.regs.length ? pres / g.regs.length : null,
+        promedio: conNota.length ? conNota.reduce(function (a, r) { return a + r.evaluacion; }, 0) / conNota.length : null,
+        sinNota: g.regs.filter(function (r) { return r.evaluacion === 0; }).length,
+        observaciones: g.regs.filter(function (r) { return r.observacion && r.observacion.trim(); }).length,
+      };
+    }).sort(function (a, b) {
+      const ca = a.colegio ? a.colegio.nombre : '';
+      const cb = b.colegio ? b.colegio.nombre : '';
+      if (ca !== cb) return COLLATOR.compare(ca, cb);
+      return COLLATOR.compare(a.taller || '', b.taller || '');
+    });
+  }
+
   function porProfesor(db, opts) {
     return (db.profesores || []).map(function (p) {
       const k = indicadores(db, Object.assign({}, opts, { profesorId: p.id }));
@@ -1376,6 +1432,11 @@ body.sin-tabs{padding-bottom:0}
           motivos: motivos, peso: peso,
           nivel: peso > 45 ? 'alto' : peso > 22 ? 'medio' : 'bajo',
           ultimaFecha: regs[regs.length - 1].s.fecha,
+          talleres: (function () {
+            const t = [];
+            regs.forEach(function (x) { if (x.s.taller && t.indexOf(x.s.taller) < 0) t.push(x.s.taller); });
+            return t;
+          })(),
           ultimaObs: (function () {
             for (let i = regs.length - 1; i >= 0; i--) {
               if (regs[i].r.observacion && regs[i].r.observacion.trim()) return regs[i].r.observacion;
@@ -1511,7 +1572,7 @@ body.sin-tabs{padding-bottom:0}
   function borradorInforme(db, opts) {
     const k = indicadores(db, opts);
     const cols = porColegio(db, opts);
-    const curs = porCurso(db, opts);
+    const talls = porTaller(db, opts);
     const profs = porProfesor(db, opts);
     const obs = observaciones(db, opts);
     const als = alertas(db, opts);
@@ -1523,14 +1584,14 @@ body.sin-tabs{padding-bottom:0}
     L.push('');
     L.push('1. Cobertura');
     L.push('Durante el periodo se realizaron ' + k.sesiones + ' sesiones de reforzamiento en ' +
-      cols.length + ' establecimiento(s) y ' + curs.length + ' curso(s), con ' + k.estudiantes +
+      cols.length + ' establecimiento(s) y ' + talls.length + ' taller(es), con ' + k.estudiantes +
       ' estudiantes participantes y ' + k.registros + ' registros de asistencia.');
     L.push('');
     L.push('2. Asistencia');
     L.push('La asistencia global fue de ' + pct(k.asistencia) + ' (' + k.presentes + ' presencias de ' +
       k.registros + ' registros).');
-    L.push(curs.map(function (c) {
-      return '· ' + c.colegio.nombre + ' — ' + c.curso.nombre + ': ' + pct(c.asistencia) +
+    L.push(talls.map(function (c) {
+      return '· ' + (c.colegio ? c.colegio.nombre : '') + ' — Taller ' + (c.taller || '(sin taller)') + ': ' + pct(c.asistencia) +
         ' (' + c.estudiantes + ' estudiantes, ' + c.sesiones + ' sesiones)';
     }).join('\n'));
     L.push('');
@@ -1600,7 +1661,7 @@ body.sin-tabs{padding-bottom:0}
     estudiantesDeCurso: estudiantesDeCurso, estudiantesDeColegio: estudiantesDeColegio,
     sesionDe: sesionDe, registrosDeSesion: registrosDeSesion, registroDe: registroDe,
     filtrar: filtrar, indicadores: indicadores, porColegio: porColegio, porCurso: porCurso,
-    porProfesor: porProfesor, serieSemanal: serieSemanal,
+    porProfesor: porProfesor, porTaller: porTaller, serieSemanal: serieSemanal,
     alertas: alertas, observaciones: observaciones,
     validarRegistro: validarRegistro, guardarSesion: guardarSesion,
     borradorInforme: borradorInforme, pct: pct, num: num,
@@ -1696,23 +1757,22 @@ body.sin-tabs{padding-bottom:0}
     rs.autofilter(cabCol - 1, 0, r - 1, 8);
 
     r += 1;
-    rs.set(r, 0, 'Detalle por curso', 'h2');
+    rs.set(r, 0, 'Detalle por taller', 'h2');
     rs.merge(r, 0, r, 8);
     r++;
-    ['Colegio', 'Curso', 'Sesiones', 'Estudiantes', 'Asistencia', 'Prom. 1-3', 'Sin nota', 'Obs.']
+    ['Colegio', 'Taller', 'Sesiones', 'Estudiantes', 'Asistencia', 'Prom. 1-3', 'Sin nota', 'Obs.']
       .forEach(function (h, i) { rs.set(r, i, h, 'h1'); });
     r++;
     const cabCur = r;
-    curs.forEach(function (c) {
-      const kk = L.indicadores(db, { desde: desde, hasta: hasta, cursoId: c.curso.id });
+    L.porTaller(db, opts).forEach(function (c) {
       rs.set(r, 0, c.colegio ? c.colegio.nombre : '', 'text');
-      rs.set(r, 1, c.curso.nombre, 'text');
+      rs.set(r, 1, c.taller || '(sin taller)', 'text');
       rs.set(r, 2, c.sesiones, 'int');
       rs.set(r, 3, c.estudiantes, 'int');
       rs.set(r, 4, c.asistencia, 'pct');
       rs.set(r, 5, c.promedio, 'num');
-      rs.set(r, 6, kk.sinNota, 'int');
-      rs.set(r, 7, kk.observaciones, 'int');
+      rs.set(r, 6, c.sinNota, 'int');
+      rs.set(r, 7, c.observaciones, 'int');
       r++;
     });
     rs.autofilter(cabCur - 1, 0, r - 1, 7);
@@ -1751,12 +1811,12 @@ body.sin-tabs{padding-bottom:0}
     rs.set(r, 0, 'Estudiantes que requieren seguimiento (' + als.length + ')', 'h2');
     rs.merge(r, 0, r, 8);
     r++;
-    ['Estudiante', 'Colegio', 'Curso', 'Asistencia', 'Prom. 1-3', 'Motivo'].forEach(function (h, i) { rs.set(r, i, h, 'h1'); });
+    ['Estudiante', 'Colegio', 'Talleres', 'Asistencia', 'Prom. 1-3', 'Motivo'].forEach(function (h, i) { rs.set(r, i, h, 'h1'); });
     r++;
     als.slice(0, 25).forEach(function (a) {
       rs.set(r, 0, a.estudiante.nombre, 'text');
       rs.set(r, 1, a.colegio.nombre, 'text');
-      rs.set(r, 2, a.curso.nombre, 'text');
+      rs.set(r, 2, (a.talleres || []).join(', '), 'text');
       rs.set(r, 3, a.tasa, 'pct');
       rs.set(r, 4, a.promedio, 'num');
       rs.set(r, 5, a.motivos.map(function (m) { return m.texto; }).join('; '), 'wrap');
@@ -1778,7 +1838,12 @@ body.sin-tabs{padding-bottom:0}
       const bloques = cursosCol.map(function (cur) {
         const sesiones = todas.filter(function (s) { return s.cursoId === cur.id && s.realizada; })
           .sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
-        return { curso: cur, sesiones: sesiones, estudiantes: L.estudiantesDeCurso(db, cur.id) };
+        return {
+          curso: cur, sesiones: sesiones,
+          talleres: sesiones.map(function (s) { return s.taller; })
+            .filter(function (t, i, a) { return t && a.indexOf(t) === i; }),
+          estudiantes: L.estudiantesDeColegio(db, cur.colegioId),
+        };
       });
 
       const maxSes = bloques.reduce(function (m, b) { return Math.max(m, b.sesiones.length); }, 0);
@@ -1799,12 +1864,13 @@ body.sin-tabs{padding-bottom:0}
         const base = 1 + nSes;
 
         ws.merge(row, 0, row, base + 4);
-        ws.set(row, 0, b.curso.nombre + '  ·  ' + b.estudiantes.length + ' estudiantes  ·  ' + nSes + ' clases', 'h2');
+        ws.set(row, 0, (b.talleres.length ? 'Taller ' + b.talleres.join(' / ') + '  ·  ' : '') +
+          b.estudiantes.length + ' estudiantes  ·  ' + nSes + ' clases', 'h2');
         ws.rowHeight(row, 20);
         row++;
 
         ws.set(row, 0, 'Estudiante', 'h1');
-        b.sesiones.forEach(function (s, i) { ws.set(row, 1 + i, L.fmtCorta(s.fecha), 'h1'); });
+        b.sesiones.forEach(function (s, i) { ws.set(row, 1 + i, L.fmtCorta(s.fecha) + (s.taller ? ' ' + s.taller : ''), 'h1'); });
         ws.set(row, base, '% Asist.', 'h1');
         ws.set(row, base + 1, 'Prom. 1-3', 'h1');
         ws.set(row, base + 2, 'Sin nota', 'h1');
@@ -1840,7 +1906,7 @@ body.sin-tabs{padding-bottom:0}
         });
 
         const kc = L.indicadores(db, { desde: desde, hasta: hasta, cursoId: b.curso.id });
-        ws.set(row, 0, 'Total ' + b.curso.nombre, 'total');
+        ws.set(row, 0, 'Total del colegio', 'total');
         for (let i = 0; i < nSes; i++) ws.set(row, 1 + i, '', 'total');
         ws.set(row, base, kc.asistencia, 'pct');
         ws.set(row, base + 1, kc.promedio, 'num');
@@ -1863,7 +1929,7 @@ body.sin-tabs{padding-bottom:0}
     rg.merge(0, 0, 0, 10);
     rg.set(1, 0, 'Periodo: ' + periodo + ' · ' + k.registros + ' registros · 0 = sin nota', 'note');
     rg.merge(1, 0, 1, 10);
-    const rHead = ['Fecha', 'Colegio', 'Curso', 'Profesor', 'Estudiante', 'Asistencia', 'Evaluación',
+    const rHead = ['Fecha', 'Colegio', 'Taller', 'Profesor', 'Estudiante', 'Asistencia', 'Evaluación',
       'Observación', 'Etiquetas', 'Registrado por', 'Última actualización'];
     rHead.forEach(function (h, i) { rg.set(3, i, h, 'h1'); });
     rg.rowHeight(3, 28);
@@ -1887,7 +1953,7 @@ body.sin-tabs{padding-bottom:0}
       const prof = L.profesor(db, x.s.profesorId);
       rg.set(rr, 0, L.parseISO(x.s.fecha), 'date');
       rg.set(rr, 1, col ? col.nombre : '', 'text');
-      rg.set(rr, 2, cur ? cur.nombre : '', 'text');
+      rg.set(rr, 2, x.s.taller || '', 'text');
       rg.set(rr, 3, prof ? prof.nombre : '', 'text');
       rg.set(rr, 4, est ? est.nombre : '', 'text');
       rg.set(rr, 5, x.reg.asistencia, x.reg.asistencia === 'P' ? 'present' : 'absent');
@@ -1910,13 +1976,13 @@ body.sin-tabs{padding-bottom:0}
     os.set(0, 0, 'Observaciones registradas (' + obs.length + ')', 'title');
     os.merge(1, 0, 1, 8);
     os.set(1, 0, 'Texto libre escrito por el profesorado. Sirve para el análisis cualitativo del informe.', 'note');
-    ['Fecha', 'Colegio', 'Curso', 'Estudiante', 'Profesor', 'Asist.', 'Eval.', 'Etiqueta', 'Observación']
+    ['Fecha', 'Colegio', 'Taller', 'Estudiante', 'Profesor', 'Asist.', 'Eval.', 'Etiqueta', 'Observación']
       .forEach(function (h, i) { os.set(3, i, h, 'h1'); });
     let oo = 4;
     obs.forEach(function (o) {
       os.set(oo, 0, L.parseISO(o.fecha), 'date');
       os.set(oo, 1, o.colegio ? o.colegio.nombre : '', 'text');
-      os.set(oo, 2, o.curso ? o.curso.nombre : '', 'text');
+      os.set(oo, 2, (o.sesion && o.sesion.taller) || '', 'text');
       os.set(oo, 3, o.estudiante ? o.estudiante.nombre : '', 'text');
       os.set(oo, 4, o.profesor ? o.profesor.nombre : '', 'text');
       os.set(oo, 5, o.asistencia, o.asistencia === 'P' ? 'present' : 'absent');
@@ -1935,7 +2001,7 @@ body.sin-tabs{padding-bottom:0}
     es.set(0, 0, 'Nómina de estudiantes', 'title');
     es.merge(1, 0, 1, 5);
     es.set(1, 0, 'Lista vigente por curso. Un estudiante deja de aparecer cuando se quita de la lista.', 'note');
-    ['Colegio', 'Estudiante', 'Curso', 'Asistencia', 'Prom. 1-3', 'N obs.']
+    ['Colegio', 'Estudiante', 'Asistencia', 'Prom. 1-3', 'N obs.']
       .forEach(function (h, i) { es.set(3, i, h, 'h1'); });
     let ee = 4;
     (db.estudiantes || []).slice().sort(function (a, b) {
@@ -1948,10 +2014,9 @@ body.sin-tabs{padding-bottom:0}
       const evs = regs.filter(function (x) { return typeof x.evaluacion === 'number' && x.evaluacion >= 1; });
       es.set(ee, 0, col ? col.nombre : '', 'text');
       es.set(ee, 1, est.nombre, 'text');
-      es.set(ee, 2, cur ? cur.nombre : '', 'text');
-      es.set(ee, 3, regs.length ? pres / regs.length : null, 'pct');
-      es.set(ee, 4, evs.length ? evs.reduce(function (a, x) { return a + x.evaluacion; }, 0) / evs.length : null, 'num');
-      es.set(ee, 5, regs.filter(function (x) { return x.observacion && x.observacion.trim(); }).length, 'int');
+      es.set(ee, 2, regs.length ? pres / regs.length : null, 'pct');
+      es.set(ee, 3, evs.length ? evs.reduce(function (a, x) { return a + x.evaluacion; }, 0) / evs.length : null, 'num');
+      es.set(ee, 4, regs.filter(function (x) { return x.observacion && x.observacion.trim(); }).length, 'int');
       ee++;
     });
     es.freeze(4, 0);
@@ -2593,6 +2658,7 @@ body.sin-tabs{padding-bottom:0}
   const V = {
     vista: 'registrar',
     panel: { rango: '30', colegio: '', taller: '' },
+    bit: { rango: '90', colegio: '', taller: '' },
     info: { rango: '30', colegio: '', taller: '', etiqueta: '' },
     estu: { colegio: '', curso: '' },
   };
@@ -2616,6 +2682,7 @@ body.sin-tabs{padding-bottom:0}
     $$('.view').forEach(v => v.classList.toggle('on', v.id === 'view-' + vista));
     if (vista === 'registrar') renderRegistrar();
     if (vista === 'panel') renderPanel();
+    if (vista === 'bitacoras') renderBitacoras();
     if (vista === 'estudiantes') renderEstudiantes();
     if (vista === 'informes') renderInformes();
     if (vista === 'ajustes') renderAjustes();
@@ -3427,6 +3494,104 @@ body.sin-tabs{padding-bottom:0}
   }
 
   /* ================================================================
+     VISTA · BITÁCORAS (galería de archivos subidos)
+     ================================================================ */
+  function renderBitacoras() {
+    const B = V.bit;
+    const cont = $('#view-bitacoras');
+    if (!EN_NUBE) {
+      cont.innerHTML = '<div class="card"><div class="empty"><div class="big">▦</div>' +
+        'La galería de bitácoras funciona en el sistema en uso.<br><span class="small">' +
+        'En modo demostración no hay archivos subidos.</span></div></div>';
+      return;
+    }
+    const fr = rangoFechas(B.rango);
+    const sesiones = (DB.sesiones || []).filter(function (s) {
+      return s.fecha >= fr.desde && (!B.colegio || s.colegioId === B.colegio) &&
+        (!B.taller || (s.taller || '') === B.taller);
+    });
+    const porId = {};
+    sesiones.forEach(function (s) { porId[s.id] = s; });
+    const lista = (DB.archivos || []).filter(function (a) { return porId[a.claseId]; })
+      .sort(function (a, b) { return (a.creadoEn || '') < (b.creadoEn || '') ? 1 : -1; });
+
+    cont.innerHTML =
+      '<div class="filters">' +
+        '<div class="field"><label for="b-rango">Periodo</label><select id="b-rango">' +
+          [['7', 'Últimos 7 días'], ['30', 'Últimos 30 días'], ['90', 'Últimos 90 días'], ['mes', 'Este mes'], ['todo', 'Todo']]
+            .map(function (o) { return '<option value="' + o[0] + '"' + (B.rango === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
+        '</select></div>' +
+        '<div class="field"><label for="b-col">Colegio</label><select id="b-col"><option value="">Todos</option>' +
+          DB.colegios.map(function (c) {
+            return '<option value="' + c.id + '"' + (B.colegio === c.id ? ' selected' : '') + '>' + esc(c.nombre) + '</option>';
+          }).join('') +
+        '</select></div>' +
+        '<div class="field"><label for="b-taller">Taller</label><select id="b-taller"><option value="">Todos</option>' +
+          opcionesTallerFiltro(B.taller) + '</select></div>' +
+        '<span class="spacer"></span>' +
+        '<span class="pill low">' + lista.length + (lista.length === 1 ? ' archivo' : ' archivos') + '</span>' +
+      '</div>' +
+      (lista.length
+        ? '<div class="galeria">' + lista.map(function (a) { return tarjetaGaleria(a, porId[a.claseId]); }).join('') + '</div>'
+        : '<div class="card"><div class="empty"><div class="big">▦</div>No hay bitácoras con este filtro.' +
+          '<br><span class="small">Se suben desde Registrar, después de guardar la clase.</span></div></div>');
+
+    $('#b-rango').addEventListener('change', function (e) { B.rango = e.target.value; renderBitacoras(); });
+    $('#b-col').addEventListener('change', function (e) { B.colegio = e.target.value; renderBitacoras(); });
+    $('#b-taller').addEventListener('change', function (e) { B.taller = e.target.value; renderBitacoras(); });
+
+    cont.querySelectorAll('[data-ver-gal]').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        const a = lista.find(function (x) { return x.id === b.dataset.verGal; });
+        if (!a) return;
+        const u = await NUBE.urlArchivo(a.ruta, 600);
+        if (u) window.open(u, '_blank'); else toast('No se pudo abrir el archivo', 'err');
+      });
+    });
+    cont.querySelectorAll('[data-borrar-gal]').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        const a = lista.find(function (x) { return x.id === b.dataset.borrarGal; });
+        if (!a) return;
+        if (!confirm('¿Quitar "' + a.nombre + '"? Se borra el archivo.')) return;
+        try {
+          await NUBE.borrarArchivo(a);
+          DB.archivos = DB.archivos.filter(function (x) { return x.id !== a.id; });
+          renderBitacoras();
+          toast('Archivo quitado');
+        } catch (e) { toast(e.message, 'err'); }
+      });
+    });
+    lista.forEach(function (a) { if (/^image\//.test(a.tipo)) pintarMiniaturaGaleria(a); });
+  }
+
+  function tarjetaGaleria(a, s) {
+    const col = s ? LOGIC.colegio(DB, s.colegioId) : null;
+    const icono = /^image\//.test(a.tipo) ? '' : (a.tipo.indexOf('pdf') >= 0 ? 'PDF' : 'ARCHIVO');
+    return '<div class="gal-item">' +
+      '<div class="gal-thumb" id="gthumb-' + a.id + '">' + (icono ? '<span>' + icono + '</span>' : '') + '</div>' +
+      '<div class="gal-meta">' +
+        '<strong>' + esc(col ? col.nombre : '') + (s && s.taller ? ' · Taller ' + esc(s.taller) : '') + '</strong>' +
+        '<span class="small">' + esc(s ? LOGIC.fmtFecha(s.fecha) : '') + ' · ' + esc(a.nombre) + '</span>' +
+      '</div>' +
+      '<div class="gal-acc">' +
+        '<button class="btn btn-sm" data-ver-gal="' + a.id + '">Ver</button>' +
+        '<button class="btn btn-sm btn-ghost" data-borrar-gal="' + a.id + '">Quitar</button>' +
+      '</div></div>';
+  }
+
+  async function pintarMiniaturaGaleria(a) {
+    const caja = document.getElementById('gthumb-' + a.id);
+    if (!caja || caja.dataset.listo) return;
+    try {
+      const u = await NUBE.urlArchivo(a.ruta, 900);
+      if (!u) return;
+      caja.dataset.listo = '1';
+      caja.style.backgroundImage = 'url("' + u + '")';
+      caja.classList.add('con-imagen');
+    } catch (e) { /* sin conexión */ }
+  }
+
+  /* ================================================================
      VISTA 3 · ESTUDIANTES
      ================================================================ */
   function renderEstudiantes() {
@@ -3668,9 +3833,9 @@ body.sin-tabs{padding-bottom:0}
   }
 
   function csvObservaciones(obs) {
-    const filas = [['Fecha', 'Colegio', 'Curso', 'Estudiante', 'Profesor', 'Asistencia', 'Evaluacion', 'Etiquetas', 'Observacion']];
+    const filas = [['Fecha', 'Colegio', 'Taller', 'Estudiante', 'Profesor', 'Asistencia', 'Evaluacion', 'Etiquetas', 'Observacion']];
     obs.forEach(o => filas.push([
-      o.fecha, o.colegio ? o.colegio.nombre : '', o.curso ? o.curso.nombre : '',
+      o.fecha, o.colegio ? o.colegio.nombre : '', (o.sesion && o.sesion.taller) || '',
       o.estudiante ? o.estudiante.nombre : '', o.profesor ? o.profesor.nombre : '', o.asistencia,
       typeof o.evaluacion === 'number' ? o.evaluacion : '', (o.etiquetas || []).join(' | '), o.observacion,
     ]));

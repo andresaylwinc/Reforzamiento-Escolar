@@ -86,23 +86,22 @@
     rs.autofilter(cabCol - 1, 0, r - 1, 8);
 
     r += 1;
-    rs.set(r, 0, 'Detalle por curso', 'h2');
+    rs.set(r, 0, 'Detalle por taller', 'h2');
     rs.merge(r, 0, r, 8);
     r++;
-    ['Colegio', 'Curso', 'Sesiones', 'Estudiantes', 'Asistencia', 'Prom. 1-3', 'Sin nota', 'Obs.']
+    ['Colegio', 'Taller', 'Sesiones', 'Estudiantes', 'Asistencia', 'Prom. 1-3', 'Sin nota', 'Obs.']
       .forEach(function (h, i) { rs.set(r, i, h, 'h1'); });
     r++;
     const cabCur = r;
-    curs.forEach(function (c) {
-      const kk = L.indicadores(db, { desde: desde, hasta: hasta, cursoId: c.curso.id });
+    L.porTaller(db, opts).forEach(function (c) {
       rs.set(r, 0, c.colegio ? c.colegio.nombre : '', 'text');
-      rs.set(r, 1, c.curso.nombre, 'text');
+      rs.set(r, 1, c.taller || '(sin taller)', 'text');
       rs.set(r, 2, c.sesiones, 'int');
       rs.set(r, 3, c.estudiantes, 'int');
       rs.set(r, 4, c.asistencia, 'pct');
       rs.set(r, 5, c.promedio, 'num');
-      rs.set(r, 6, kk.sinNota, 'int');
-      rs.set(r, 7, kk.observaciones, 'int');
+      rs.set(r, 6, c.sinNota, 'int');
+      rs.set(r, 7, c.observaciones, 'int');
       r++;
     });
     rs.autofilter(cabCur - 1, 0, r - 1, 7);
@@ -141,12 +140,12 @@
     rs.set(r, 0, 'Estudiantes que requieren seguimiento (' + als.length + ')', 'h2');
     rs.merge(r, 0, r, 8);
     r++;
-    ['Estudiante', 'Colegio', 'Curso', 'Asistencia', 'Prom. 1-3', 'Motivo'].forEach(function (h, i) { rs.set(r, i, h, 'h1'); });
+    ['Estudiante', 'Colegio', 'Talleres', 'Asistencia', 'Prom. 1-3', 'Motivo'].forEach(function (h, i) { rs.set(r, i, h, 'h1'); });
     r++;
     als.slice(0, 25).forEach(function (a) {
       rs.set(r, 0, a.estudiante.nombre, 'text');
       rs.set(r, 1, a.colegio.nombre, 'text');
-      rs.set(r, 2, a.curso.nombre, 'text');
+      rs.set(r, 2, (a.talleres || []).join(', '), 'text');
       rs.set(r, 3, a.tasa, 'pct');
       rs.set(r, 4, a.promedio, 'num');
       rs.set(r, 5, a.motivos.map(function (m) { return m.texto; }).join('; '), 'wrap');
@@ -168,7 +167,12 @@
       const bloques = cursosCol.map(function (cur) {
         const sesiones = todas.filter(function (s) { return s.cursoId === cur.id && s.realizada; })
           .sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
-        return { curso: cur, sesiones: sesiones, estudiantes: L.estudiantesDeCurso(db, cur.id) };
+        return {
+          curso: cur, sesiones: sesiones,
+          talleres: sesiones.map(function (s) { return s.taller; })
+            .filter(function (t, i, a) { return t && a.indexOf(t) === i; }),
+          estudiantes: L.estudiantesDeColegio(db, cur.colegioId),
+        };
       });
 
       const maxSes = bloques.reduce(function (m, b) { return Math.max(m, b.sesiones.length); }, 0);
@@ -189,12 +193,13 @@
         const base = 1 + nSes;
 
         ws.merge(row, 0, row, base + 4);
-        ws.set(row, 0, b.curso.nombre + '  ·  ' + b.estudiantes.length + ' estudiantes  ·  ' + nSes + ' clases', 'h2');
+        ws.set(row, 0, (b.talleres.length ? 'Taller ' + b.talleres.join(' / ') + '  ·  ' : '') +
+          b.estudiantes.length + ' estudiantes  ·  ' + nSes + ' clases', 'h2');
         ws.rowHeight(row, 20);
         row++;
 
         ws.set(row, 0, 'Estudiante', 'h1');
-        b.sesiones.forEach(function (s, i) { ws.set(row, 1 + i, L.fmtCorta(s.fecha), 'h1'); });
+        b.sesiones.forEach(function (s, i) { ws.set(row, 1 + i, L.fmtCorta(s.fecha) + (s.taller ? ' ' + s.taller : ''), 'h1'); });
         ws.set(row, base, '% Asist.', 'h1');
         ws.set(row, base + 1, 'Prom. 1-3', 'h1');
         ws.set(row, base + 2, 'Sin nota', 'h1');
@@ -230,7 +235,7 @@
         });
 
         const kc = L.indicadores(db, { desde: desde, hasta: hasta, cursoId: b.curso.id });
-        ws.set(row, 0, 'Total ' + b.curso.nombre, 'total');
+        ws.set(row, 0, 'Total del colegio', 'total');
         for (let i = 0; i < nSes; i++) ws.set(row, 1 + i, '', 'total');
         ws.set(row, base, kc.asistencia, 'pct');
         ws.set(row, base + 1, kc.promedio, 'num');
@@ -253,7 +258,7 @@
     rg.merge(0, 0, 0, 10);
     rg.set(1, 0, 'Periodo: ' + periodo + ' · ' + k.registros + ' registros · 0 = sin nota', 'note');
     rg.merge(1, 0, 1, 10);
-    const rHead = ['Fecha', 'Colegio', 'Curso', 'Profesor', 'Estudiante', 'Asistencia', 'Evaluación',
+    const rHead = ['Fecha', 'Colegio', 'Taller', 'Profesor', 'Estudiante', 'Asistencia', 'Evaluación',
       'Observación', 'Etiquetas', 'Registrado por', 'Última actualización'];
     rHead.forEach(function (h, i) { rg.set(3, i, h, 'h1'); });
     rg.rowHeight(3, 28);
@@ -277,7 +282,7 @@
       const prof = L.profesor(db, x.s.profesorId);
       rg.set(rr, 0, L.parseISO(x.s.fecha), 'date');
       rg.set(rr, 1, col ? col.nombre : '', 'text');
-      rg.set(rr, 2, cur ? cur.nombre : '', 'text');
+      rg.set(rr, 2, x.s.taller || '', 'text');
       rg.set(rr, 3, prof ? prof.nombre : '', 'text');
       rg.set(rr, 4, est ? est.nombre : '', 'text');
       rg.set(rr, 5, x.reg.asistencia, x.reg.asistencia === 'P' ? 'present' : 'absent');
@@ -300,13 +305,13 @@
     os.set(0, 0, 'Observaciones registradas (' + obs.length + ')', 'title');
     os.merge(1, 0, 1, 8);
     os.set(1, 0, 'Texto libre escrito por el profesorado. Sirve para el análisis cualitativo del informe.', 'note');
-    ['Fecha', 'Colegio', 'Curso', 'Estudiante', 'Profesor', 'Asist.', 'Eval.', 'Etiqueta', 'Observación']
+    ['Fecha', 'Colegio', 'Taller', 'Estudiante', 'Profesor', 'Asist.', 'Eval.', 'Etiqueta', 'Observación']
       .forEach(function (h, i) { os.set(3, i, h, 'h1'); });
     let oo = 4;
     obs.forEach(function (o) {
       os.set(oo, 0, L.parseISO(o.fecha), 'date');
       os.set(oo, 1, o.colegio ? o.colegio.nombre : '', 'text');
-      os.set(oo, 2, o.curso ? o.curso.nombre : '', 'text');
+      os.set(oo, 2, (o.sesion && o.sesion.taller) || '', 'text');
       os.set(oo, 3, o.estudiante ? o.estudiante.nombre : '', 'text');
       os.set(oo, 4, o.profesor ? o.profesor.nombre : '', 'text');
       os.set(oo, 5, o.asistencia, o.asistencia === 'P' ? 'present' : 'absent');
@@ -325,7 +330,7 @@
     es.set(0, 0, 'Nómina de estudiantes', 'title');
     es.merge(1, 0, 1, 5);
     es.set(1, 0, 'Lista vigente por curso. Un estudiante deja de aparecer cuando se quita de la lista.', 'note');
-    ['Colegio', 'Estudiante', 'Curso', 'Asistencia', 'Prom. 1-3', 'N obs.']
+    ['Colegio', 'Estudiante', 'Asistencia', 'Prom. 1-3', 'N obs.']
       .forEach(function (h, i) { es.set(3, i, h, 'h1'); });
     let ee = 4;
     (db.estudiantes || []).slice().sort(function (a, b) {
@@ -338,10 +343,9 @@
       const evs = regs.filter(function (x) { return typeof x.evaluacion === 'number' && x.evaluacion >= 1; });
       es.set(ee, 0, col ? col.nombre : '', 'text');
       es.set(ee, 1, est.nombre, 'text');
-      es.set(ee, 2, cur ? cur.nombre : '', 'text');
-      es.set(ee, 3, regs.length ? pres / regs.length : null, 'pct');
-      es.set(ee, 4, evs.length ? evs.reduce(function (a, x) { return a + x.evaluacion; }, 0) / evs.length : null, 'num');
-      es.set(ee, 5, regs.filter(function (x) { return x.observacion && x.observacion.trim(); }).length, 'int');
+      es.set(ee, 2, regs.length ? pres / regs.length : null, 'pct');
+      es.set(ee, 3, evs.length ? evs.reduce(function (a, x) { return a + x.evaluacion; }, 0) / evs.length : null, 'num');
+      es.set(ee, 4, regs.filter(function (x) { return x.observacion && x.observacion.trim(); }).length, 'int');
       ee++;
     });
     es.freeze(4, 0);

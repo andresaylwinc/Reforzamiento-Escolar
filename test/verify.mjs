@@ -79,7 +79,7 @@ console.log('== Informe ==');
 const txt = LOGIC.borradorInforme(db, opts);
 check('explica que 0 es sin nota', /sin nota/.test(txt));
 check('el promedio se informa como niveles 1 a 3', /niveles 1 a 3/.test(txt));
-check('menciona cursos', /curso\(s\)/.test(txt));
+check('menciona talleres', /taller\(es\)/.test(txt));
 
 const wb = construir(db, opts);
 const bytes = wb.build();

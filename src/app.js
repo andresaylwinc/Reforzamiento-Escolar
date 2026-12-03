@@ -104,6 +104,7 @@
   const V = {
     vista: 'registrar',
     panel: { rango: '30', colegio: '', taller: '' },
+    bit: { rango: '90', colegio: '', taller: '' },
     info: { rango: '30', colegio: '', taller: '', etiqueta: '' },
     estu: { colegio: '', curso: '' },
   };
@@ -127,6 +128,7 @@
     $$('.view').forEach(v => v.classList.toggle('on', v.id === 'view-' + vista));
     if (vista === 'registrar') renderRegistrar();
     if (vista === 'panel') renderPanel();
+    if (vista === 'bitacoras') renderBitacoras();
     if (vista === 'estudiantes') renderEstudiantes();
     if (vista === 'informes') renderInformes();
     if (vista === 'ajustes') renderAjustes();
@@ -938,6 +940,104 @@
   }
 
   /* ================================================================
+     VISTA · BITÁCORAS (galería de archivos subidos)
+     ================================================================ */
+  function renderBitacoras() {
+    const B = V.bit;
+    const cont = $('#view-bitacoras');
+    if (!EN_NUBE) {
+      cont.innerHTML = '<div class="card"><div class="empty"><div class="big">▦</div>' +
+        'La galería de bitácoras funciona en el sistema en uso.<br><span class="small">' +
+        'En modo demostración no hay archivos subidos.</span></div></div>';
+      return;
+    }
+    const fr = rangoFechas(B.rango);
+    const sesiones = (DB.sesiones || []).filter(function (s) {
+      return s.fecha >= fr.desde && (!B.colegio || s.colegioId === B.colegio) &&
+        (!B.taller || (s.taller || '') === B.taller);
+    });
+    const porId = {};
+    sesiones.forEach(function (s) { porId[s.id] = s; });
+    const lista = (DB.archivos || []).filter(function (a) { return porId[a.claseId]; })
+      .sort(function (a, b) { return (a.creadoEn || '') < (b.creadoEn || '') ? 1 : -1; });
+
+    cont.innerHTML =
+      '<div class="filters">' +
+        '<div class="field"><label for="b-rango">Periodo</label><select id="b-rango">' +
+          [['7', 'Últimos 7 días'], ['30', 'Últimos 30 días'], ['90', 'Últimos 90 días'], ['mes', 'Este mes'], ['todo', 'Todo']]
+            .map(function (o) { return '<option value="' + o[0] + '"' + (B.rango === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
+        '</select></div>' +
+        '<div class="field"><label for="b-col">Colegio</label><select id="b-col"><option value="">Todos</option>' +
+          DB.colegios.map(function (c) {
+            return '<option value="' + c.id + '"' + (B.colegio === c.id ? ' selected' : '') + '>' + esc(c.nombre) + '</option>';
+          }).join('') +
+        '</select></div>' +
+        '<div class="field"><label for="b-taller">Taller</label><select id="b-taller"><option value="">Todos</option>' +
+          opcionesTallerFiltro(B.taller) + '</select></div>' +
+        '<span class="spacer"></span>' +
+        '<span class="pill low">' + lista.length + (lista.length === 1 ? ' archivo' : ' archivos') + '</span>' +
+      '</div>' +
+      (lista.length
+        ? '<div class="galeria">' + lista.map(function (a) { return tarjetaGaleria(a, porId[a.claseId]); }).join('') + '</div>'
+        : '<div class="card"><div class="empty"><div class="big">▦</div>No hay bitácoras con este filtro.' +
+          '<br><span class="small">Se suben desde Registrar, después de guardar la clase.</span></div></div>');
+
+    $('#b-rango').addEventListener('change', function (e) { B.rango = e.target.value; renderBitacoras(); });
+    $('#b-col').addEventListener('change', function (e) { B.colegio = e.target.value; renderBitacoras(); });
+    $('#b-taller').addEventListener('change', function (e) { B.taller = e.target.value; renderBitacoras(); });
+
+    cont.querySelectorAll('[data-ver-gal]').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        const a = lista.find(function (x) { return x.id === b.dataset.verGal; });
+        if (!a) return;
+        const u = await NUBE.urlArchivo(a.ruta, 600);
+        if (u) window.open(u, '_blank'); else toast('No se pudo abrir el archivo', 'err');
+      });
+    });
+    cont.querySelectorAll('[data-borrar-gal]').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        const a = lista.find(function (x) { return x.id === b.dataset.borrarGal; });
+        if (!a) return;
+        if (!confirm('¿Quitar "' + a.nombre + '"? Se borra el archivo.')) return;
+        try {
+          await NUBE.borrarArchivo(a);
+          DB.archivos = DB.archivos.filter(function (x) { return x.id !== a.id; });
+          renderBitacoras();
+          toast('Archivo quitado');
+        } catch (e) { toast(e.message, 'err'); }
+      });
+    });
+    lista.forEach(function (a) { if (/^image\//.test(a.tipo)) pintarMiniaturaGaleria(a); });
+  }
+
+  function tarjetaGaleria(a, s) {
+    const col = s ? LOGIC.colegio(DB, s.colegioId) : null;
+    const icono = /^image\//.test(a.tipo) ? '' : (a.tipo.indexOf('pdf') >= 0 ? 'PDF' : 'ARCHIVO');
+    return '<div class="gal-item">' +
+      '<div class="gal-thumb" id="gthumb-' + a.id + '">' + (icono ? '<span>' + icono + '</span>' : '') + '</div>' +
+      '<div class="gal-meta">' +
+        '<strong>' + esc(col ? col.nombre : '') + (s && s.taller ? ' · Taller ' + esc(s.taller) : '') + '</strong>' +
+        '<span class="small">' + esc(s ? LOGIC.fmtFecha(s.fecha) : '') + ' · ' + esc(a.nombre) + '</span>' +
+      '</div>' +
+      '<div class="gal-acc">' +
+        '<button class="btn btn-sm" data-ver-gal="' + a.id + '">Ver</button>' +
+        '<button class="btn btn-sm btn-ghost" data-borrar-gal="' + a.id + '">Quitar</button>' +
+      '</div></div>';
+  }
+
+  async function pintarMiniaturaGaleria(a) {
+    const caja = document.getElementById('gthumb-' + a.id);
+    if (!caja || caja.dataset.listo) return;
+    try {
+      const u = await NUBE.urlArchivo(a.ruta, 900);
+      if (!u) return;
+      caja.dataset.listo = '1';
+      caja.style.backgroundImage = 'url("' + u + '")';
+      caja.classList.add('con-imagen');
+    } catch (e) { /* sin conexión */ }
+  }
+
+  /* ================================================================
      VISTA 3 · ESTUDIANTES
      ================================================================ */
   function renderEstudiantes() {
@@ -1179,9 +1279,9 @@
   }
 
   function csvObservaciones(obs) {
-    const filas = [['Fecha', 'Colegio', 'Curso', 'Estudiante', 'Profesor', 'Asistencia', 'Evaluacion', 'Etiquetas', 'Observacion']];
+    const filas = [['Fecha', 'Colegio', 'Taller', 'Estudiante', 'Profesor', 'Asistencia', 'Evaluacion', 'Etiquetas', 'Observacion']];
     obs.forEach(o => filas.push([
-      o.fecha, o.colegio ? o.colegio.nombre : '', o.curso ? o.curso.nombre : '',
+      o.fecha, o.colegio ? o.colegio.nombre : '', (o.sesion && o.sesion.taller) || '',
       o.estudiante ? o.estudiante.nombre : '', o.profesor ? o.profesor.nombre : '', o.asistencia,
       typeof o.evaluacion === 'number' ? o.evaluacion : '', (o.etiquetas || []).join(' | '), o.observacion,
     ]));

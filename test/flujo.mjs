@@ -172,7 +172,7 @@ async function main() {
   await ev('(document.querySelector("[data-view=informes]").click(), true)');
   await sleep(500);
   check('borrador generado', (await txt('#i-draft')).indexOf('INFORME DE REFORZAMIENTO') >= 0);
-  check('borrador menciona cursos', (await txt('#i-draft')).indexOf('curso(s)') > 0);
+  check('borrador menciona talleres', (await txt('#i-draft')).indexOf('taller(es)') > 0);
 
   await ev('(document.querySelector("[data-view=ajustes]").click(), true)');
   await sleep(500);

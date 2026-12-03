@@ -177,6 +177,11 @@ cuando vuelve la señal. En la barra superior aparece un contador con las clases
 
 Cada profesor puede adjuntar la foto de la bitácora en papel que llena al terminar la clase.
 
+En la pestaña **Bitácoras** la líder ve todos los archivos subidos, filtrados por periodo, colegio
+y taller, y puede **verlos o descargarlos**. Para que la líder acceda a los archivos de todos los
+colegios hay que ejecutar una vez `supabase/5-bitacoras-permisos.sql` (sin él solo ve los de sus
+colegios asignados y al abrir un archivo aparece "no se pudo abrir").
+
 **Cómo se usa:** se registra la clase, se envía, y debajo aparece la tarjeta
 *Bitácora de la clase* → **Adjuntar foto o PDF**. Se pueden subir varias; quedan como
 miniaturas con un botón *Ver* y otro *Quitar*.

@@ -991,20 +991,14 @@
         const a = lista.find(function (x) { return x.id === b.dataset.verGal; });
         if (!a) return;
         const u = await NUBE.urlArchivo(a.ruta, 600);
-        if (u) window.open(u, '_blank'); else toast('No se pudo abrir el archivo', 'err');
+        if (u) window.open(u, '_blank');
+        else toast('No se pudo abrir: revisa los permisos de la carpeta de bitácoras', 'err');
       });
     });
-    cont.querySelectorAll('[data-borrar-gal]').forEach(function (b) {
-      b.addEventListener('click', async function () {
-        const a = lista.find(function (x) { return x.id === b.dataset.borrarGal; });
-        if (!a) return;
-        if (!confirm('¿Quitar "' + a.nombre + '"? Se borra el archivo.')) return;
-        try {
-          await NUBE.borrarArchivo(a);
-          DB.archivos = DB.archivos.filter(function (x) { return x.id !== a.id; });
-          renderBitacoras();
-          toast('Archivo quitado');
-        } catch (e) { toast(e.message, 'err'); }
+    cont.querySelectorAll('[data-desc-gal]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const a = lista.find(function (x) { return x.id === b.dataset.descGal; });
+        if (a) descargarArchivo(a);
       });
     });
     lista.forEach(function (a) { if (/^image\//.test(a.tipo)) pintarMiniaturaGaleria(a); });
@@ -1021,8 +1015,31 @@
       '</div>' +
       '<div class="gal-acc">' +
         '<button class="btn btn-sm" data-ver-gal="' + a.id + '">Ver</button>' +
-        '<button class="btn btn-sm btn-ghost" data-borrar-gal="' + a.id + '">Quitar</button>' +
+        '<button class="btn btn-sm btn-ghost" data-desc-gal="' + a.id + '">Descargar</button>' +
       '</div></div>';
+  }
+
+  /** Baja el archivo con su nombre original; si el navegador lo impide, lo abre. */
+  async function descargarArchivo(a) {
+    const u = await NUBE.urlArchivo(a.ruta, 600);
+    if (!u) {
+      toast('No se pudo descargar: revisa los permisos de la carpeta de bitácoras', 'err');
+      return;
+    }
+    try {
+      const r = await fetch(u);
+      if (!r.ok) throw new Error('respuesta ' + r.status);
+      const blob = await r.blob();
+      const enlace = document.createElement('a');
+      enlace.href = URL.createObjectURL(blob);
+      enlace.download = a.nombre || 'bitacora';
+      document.body.appendChild(enlace);
+      enlace.click();
+      setTimeout(function () { URL.revokeObjectURL(enlace.href); enlace.remove(); }, 1500);
+      toast('Descargando ' + (a.nombre || 'archivo'));
+    } catch (e) {
+      window.open(u, '_blank');
+    }
   }
 
   async function pintarMiniaturaGaleria(a) {

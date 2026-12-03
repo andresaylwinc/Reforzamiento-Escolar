@@ -41,14 +41,14 @@ on conflict (id) do nothing;
 drop policy if exists "bitacoras leer" on storage.objects;
 create policy "bitacoras leer" on storage.objects for select to authenticated
   using (bucket_id = 'bitacoras'
-         and (storage.foldername(name))[1] in (select public.mis_colegios()));
+         and (public.es_lider() or (storage.foldername(name))[1] in (select public.mis_colegios())));
 
 drop policy if exists "bitacoras subir" on storage.objects;
 create policy "bitacoras subir" on storage.objects for insert to authenticated
   with check (bucket_id = 'bitacoras'
-         and (storage.foldername(name))[1] in (select public.mis_colegios()));
+         and (public.es_lider() or (storage.foldername(name))[1] in (select public.mis_colegios())));
 
 drop policy if exists "bitacoras borrar" on storage.objects;
 create policy "bitacoras borrar" on storage.objects for delete to authenticated
   using (bucket_id = 'bitacoras'
-         and (storage.foldername(name))[1] in (select public.mis_colegios()));
+         and (public.es_lider() or (storage.foldername(name))[1] in (select public.mis_colegios())));

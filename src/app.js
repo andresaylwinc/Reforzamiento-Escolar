@@ -141,9 +141,9 @@
       '<option value="' + c.id + '"' + (c.id === S.colegioId ? ' selected' : '') + '>' + esc(c.nombre) + '</option>').join('');
   }
 
-  // Talleres disponibles: 8.1 a 14.2, más cualquiera ya registrado antes.
-  const TALLERES = ['8.1', '8.2', '9.1', '9.2', '10.1', '10.2', '11.1', '11.2',
-    '12.1', '12.2', '13.1', '13.2', '14.1', '14.2'];
+  // Talleres disponibles: 7.1 a 14.2, más cualquiera ya registrado antes.
+  const TALLERES = ['7.1', '7.2', '8.1', '8.2', '9.1', '9.2', '10.1', '10.2',
+    '11.1', '11.2', '12.1', '12.2', '13.1', '13.2', '14.1', '14.2'];
 
   function listaTalleres() {
     const usados = [];

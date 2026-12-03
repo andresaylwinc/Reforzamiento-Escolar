@@ -13,3 +13,6 @@ respaldo-*.json
 
 # Archivos de Office abiertos
 ~$*
+
+# Documentos sueltos en la raiz (no forman parte del sistema)
+/*.xlsx

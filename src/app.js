@@ -1852,7 +1852,7 @@
     if (!EN_NUBE) { guardarDB(); return true; }
     const datos = {
       id: res.sesion.id, fecha: payload.fecha, colegioId: payload.colegioId,
-      cursoId: payload.cursoId, profesorId: payload.profesorId,
+      cursoId: payload.cursoId, taller: payload.taller, profesorId: payload.profesorId,
       realizada: payload.realizada, motivo: payload.motivo, filas: payload.filas,
     };
     try {

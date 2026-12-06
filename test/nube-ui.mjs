@@ -93,6 +93,7 @@ await sleep(400);
 await ev('(document.querySelector("[data-accion=enviar]").click(), true)');
 await sleep(1800);
 check('guardó la clase en la base', mock.datos.clases.length === 1, mock.datos.clases.length);
+check('la clase tiene su taller en la base', mock.datos.clases[0].taller === '9.1', mock.datos.clases[0].taller);
 check('guardó los dos registros', mock.datos.registros.length === 2, mock.datos.registros.length);
 check('el ausente quedó en 0 (sin nota)', mock.datos.registros.find(r => r.asistencia === 'A').evaluacion === 0);
 
